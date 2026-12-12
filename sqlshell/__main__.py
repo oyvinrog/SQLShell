@@ -5495,7 +5495,13 @@ def main():
     parser = argparse.ArgumentParser(description='SQL Shell - SQL Query Tool')
     parser.add_argument('--no-auto-load', action='store_true', 
                         help='Disable auto-loading the most recent project at startup')
+    parser.add_argument('--mcp-smoke-test', metavar='VERSION', help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.mcp_smoke_test:
+        from sqlshell.mcp_smoke import check_desktop
+        app = QApplication(sys.argv)
+        check_desktop(app, SQLShell(), args.mcp_smoke_test)
+        return
     
     app = QApplication(sys.argv)
     app.setStyle(QStyleFactory.create('Fusion'))

@@ -2,116 +2,73 @@ name: Build Release
 
 on:
   release:
-    types: [created]
+    types: [published]
   push:
-    branches:
-      - 'test-build/**'  # Trigger on branches like test-build/fix-icu
-  workflow_dispatch:  # Allow manual trigger
-    inputs:
-      version:
-        description: 'Version tag (e.g., v0.3.2)'
-        required: false
-        default: 'dev'
+    branches: [main, 'test-build/**']
+  pull_request:
+    branches: [main]
+    paths:
+      - pyproject.toml
+      - sqlshell.spec
+      - .github/release_plan.py
+      - .github/workflows/build-release.yml
+      - .github/workflows/smoke-tests.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 env:
   APP_NAME: SQLShell
   PYTHON_VERSION: '3.11'
 
 jobs:
-  # ============================================
-  # Publish to PyPI
-  # ============================================
-  publish-pypi:
+  plan:
+    if: github.event_name != 'release' || !github.event.release.prerelease
     runs-on: ubuntu-latest
-    permissions:
-      id-token: write  # Required for trusted publishing
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      build: ${{ steps.plan.outputs.build }}
+      publish: ${{ steps.plan.outputs.publish }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
+      - id: plan
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python .github/release_plan.py
 
-      - name: Install build tools
-        run: |
-          python -m pip install --upgrade pip
-          pip install build twine
-
-      - name: Clean dist folder
-        run: rm -rf dist/
-
-      - name: Check if version already exists on PyPI
-        run: |
-          VERSION=$(grep -oP '^version = "\K[^"]+' pyproject.toml)
-          echo "Checking if sqlshell==${VERSION} exists on PyPI..."
-          
-          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "https://pypi.org/pypi/sqlshell/${VERSION}/json")
-          
-          if [ "$HTTP_STATUS" = "200" ]; then
-            echo ""
-            echo "╔════════════════════════════════════════════════════════════════╗"
-            echo "║  ⚠️  ERROR: Version ${VERSION} already exists on PyPI!          ║"
-            echo "║                                                                ║"
-            echo "║  PyPI versions are IMMUTABLE - you cannot overwrite them.     ║"
-            echo "║                                                                ║"
-            echo "║  To fix this:                                                  ║"
-            echo "║  1. Update 'version' in pyproject.toml (e.g., to ${VERSION%.*}.$((${VERSION##*.}+1)))  ║"
-            echo "║  2. Commit and push the change                                 ║"
-            echo "║  3. Create a new release with the new version tag             ║"
-            echo "╚════════════════════════════════════════════════════════════════╝"
-            echo ""
-            exit 1
-          else
-            echo "✓ Version ${VERSION} is available - proceeding with upload"
-          fi
-
-      - name: Update version in pyproject.toml
-        if: github.event_name == 'release'
-        run: |
-          VERSION="${{ github.event.release.tag_name }}"
-          VERSION="${VERSION#v}"  # Remove 'v' prefix
-          sed -i "s/^version = .*/version = \"${VERSION}\"/" pyproject.toml
-          echo "Updated version to: ${VERSION}"
-          grep "^version" pyproject.toml
-
-      - name: Build package
-        run: |
-          echo "=== Building package ==="
-          # Run from /tmp to avoid conflict with local build.py
-          cd /tmp && python -m build $GITHUB_WORKSPACE --outdir $GITHUB_WORKSPACE/dist 2>&1 || { echo "Build failed!"; exit 1; }
-          cd $GITHUB_WORKSPACE
-          echo "=== Built packages ==="
-          ls -la dist/
-          echo "=== Package contents ==="
-          ls dist/*.whl dist/*.tar.gz 2>/dev/null || echo "No packages found!"
-
-      - name: Check package
-        run: |
-          if ls dist/*.whl 1> /dev/null 2>&1; then
-            twine check dist/*.whl dist/*.tar.gz
-          else
-            echo "ERROR: No wheel files found in dist/"
-            ls -la dist/
-            exit 1
-          fi
-
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+  package:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          # For trusted publishing (recommended), no token needed
-          # Just configure it on PyPI: https://docs.pypi.org/trusted-publishers/
-          # 
-          # OR use API token (set PYPI_API_TOKEN in repository secrets):
-          # password: ${{ secrets.PYPI_API_TOKEN }}
-          skip-existing: true
-          verbose: true
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: python -m pip install build twine
+      - name: Build and check Python distributions outside the local build.py path
+        working-directory: ${{ runner.temp }}
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          python -m build "$GITHUB_WORKSPACE" --outdir "$GITHUB_WORKSPACE/dist"
+          cd "$GITHUB_WORKSPACE"
+          twine check "dist/sqlshell-$VERSION-py3-none-any.whl" "dist/sqlshell-$VERSION.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-dist
+          path: dist/
+          if-no-files-found: error
 
-  # ============================================
-  # Build Platform Installers
-  # ============================================
   build-linux:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
     # Force x64 runners to avoid accidental arm64 toolchains
     runs-on: ubuntu-22.04
     steps:
@@ -232,7 +189,7 @@ jobs:
 
       - name: Create .deb package
         env:
-          RAW_VERSION: ${{ github.event.release.tag_name || github.event.inputs.version || '0.0.0' }}
+          RAW_VERSION: ${{ needs.plan.outputs.version }}
         run: |
           # Get version and strip 'v' prefix
           VERSION="${RAW_VERSION#v}"
@@ -276,11 +233,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: linux-build
+          if-no-files-found: error
           path: |
             dist/SQLShell-linux-x64.tar.gz
             dist/sqlshell-linux-amd64.deb
 
   build-windows:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
     runs-on: windows-latest
     steps:
       - name: Checkout code
@@ -388,28 +348,19 @@ jobs:
 
       - name: Build installer
         run: |
-          # Update version in .iss file
-          $version = "${{ github.event.release.tag_name || github.event.inputs.version || '0.0.0' }}"
-          $version = $version -replace '^v', ''
-          (Get-Content installer/windows/sqlshell_inno.iss) -replace '#define MyAppVersion ".*"', "#define MyAppVersion `"$version`"" | Set-Content installer/windows/sqlshell_inno.iss
-          
           # Compile installer
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer/windows/sqlshell_inno.iss
-
-      - name: Rename installer with version
-        run: |
-          $version = "${{ github.event.release.tag_name || github.event.inputs.version || 'dev' }}"
-          $version = $version -replace '^v', ''
-          Move-Item -Path "dist/SQLShell-*-win64-setup.exe" -Destination "dist/SQLShell-$version-win64-setup.exe" -ErrorAction SilentlyContinue
-          Get-ChildItem dist/*.exe
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
           name: windows-build
-          path: dist/*.exe
+          if-no-files-found: error
+          path: dist/SQLShell-${{ needs.plan.outputs.version }}-win64-setup.exe
 
   build-macos:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
     runs-on: macos-latest
     steps:
       - name: Checkout code
@@ -500,7 +451,7 @@ jobs:
         run: |
           # Create a temporary directory for DMG contents
           mkdir -p dmg-contents
-          cp -r dist/SQLShell dmg-contents/
+          ditto dist/SQLShell.app dmg-contents/SQLShell.app
           
           # Create DMG
           hdiutil create -volname "SQLShell" -srcfolder dmg-contents -ov -format UDZO dist/SQLShell-macos-arm64.dmg
@@ -509,53 +460,67 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: macos-build
+          if-no-files-found: error
           path: dist/SQLShell-macos-arm64.dmg
 
+  test-installers:
+    needs: [plan, build-linux, build-windows, build-macos]
+    uses: ./.github/workflows/smoke-tests.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      test_installers: true
+
   upload-release:
-    needs: [build-linux, build-windows, build-macos]
+    needs: [plan, package, test-installers]
+    if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
-    if: github.event_name == 'release'
     permissions:
       contents: write
     steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
+          pattern: '*-build'
           path: artifacts
-
-      - name: List artifacts
-        run: find artifacts -type f
-
-      - name: Get version
-        id: version
-        run: |
-          VERSION="${{ github.event.release.tag_name }}"
-          VERSION="${VERSION#v}"
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-
-      - name: Rename artifacts with version
-        run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          
-          # Rename Linux artifacts
-          mv artifacts/linux-build/SQLShell-linux-x64.tar.gz artifacts/SQLShell-${VERSION}-linux-x64.tar.gz || true
-          mv artifacts/linux-build/sqlshell-linux-amd64.deb artifacts/sqlshell_${VERSION}_amd64.deb || true
-          
-          # Rename macOS artifact
-          mv artifacts/macos-build/SQLShell-macos-arm64.dmg artifacts/SQLShell-${VERSION}-macos-arm64.dmg || true
-          
-          # Windows artifact (already versioned)
-          mv artifacts/windows-build/*.exe artifacts/ || true
-          
-          ls -la artifacts/
-
-      - name: Upload to release
-        uses: softprops/action-gh-release@v1
-        with:
-          files: |
-            artifacts/SQLShell-*.tar.gz
-            artifacts/sqlshell_*.deb
-            artifacts/SQLShell-*.dmg
-            artifacts/SQLShell-*-setup.exe
+          merge-multiple: true
+      - name: Publish verified installers at the exact commit
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        working-directory: artifacts
+        run: |
+          tag="v$VERSION"
+          mv SQLShell-linux-x64.tar.gz "SQLShell-$VERSION-linux-x64.tar.gz"
+          mv sqlshell-linux-amd64.deb "sqlshell_${VERSION}_amd64.deb"
+          mv SQLShell-macos-arm64.dmg "SQLShell-$VERSION-macos-arm64.dmg"
+          files=("SQLShell-$VERSION-linux-x64.tar.gz" "sqlshell_${VERSION}_amd64.deb"
+                 "SQLShell-$VERSION-macos-arm64.dmg" "SQLShell-$VERSION-win64-setup.exe")
+          for file in "${files[@]}"; do test -s "$file"; done
+          if gh release view "$tag" >/dev/null 2>&1; then
+            test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+            gh release upload "$tag" "${files[@]}" --clobber
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --title "SQLShell $VERSION" --generate-notes "${files[@]}"
+          fi
+
+  publish-pypi:
+    needs: [plan, upload-release]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+
+  test-pypi:
+    needs: [plan, publish-pypi]
+    uses: ./.github/workflows/smoke-tests.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      test_installers: false
