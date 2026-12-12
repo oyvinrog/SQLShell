@@ -60,6 +60,8 @@ jobs:
           python -m build "$GITHUB_WORKSPACE" --outdir "$GITHUB_WORKSPACE/dist"
           cd "$GITHUB_WORKSPACE"
           twine check "dist/sqlshell-$VERSION-py3-none-any.whl" "dist/sqlshell-$VERSION.tar.gz"
+      - name: Install Qt runtime libraries for the wheel test
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0
       - name: Check the installed wheel outside the source checkout
         working-directory: ${{ runner.temp }}
         env:
