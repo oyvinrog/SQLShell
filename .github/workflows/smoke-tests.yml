@@ -6,9 +6,9 @@ on:
       version:
         required: true
         type: string
-      test_installers:
-        type: boolean
-        default: true
+      target:
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       version:
@@ -26,7 +26,7 @@ env:
 
 jobs:
   test-pypi-install:
-    if: "!inputs.test_installers"
+    if: inputs.target == 'pypi' || !inputs.target
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -53,7 +53,7 @@ jobs:
           sqls --mcp-smoke-test "$VERSION"
 
   test-linux:
-    if: inputs.test_installers
+    if: inputs.target == 'linux'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -80,7 +80,7 @@ jobs:
           SQLShell/SQLShell --mcp-smoke-test "$VERSION"
 
   test-windows:
-    if: inputs.test_installers
+    if: inputs.target == 'windows'
     runs-on: windows-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -98,7 +98,7 @@ jobs:
           }
 
   test-macos:
-    if: inputs.test_installers
+    if: inputs.target == 'macos'
     runs-on: macos-latest
     steps:
       - uses: actions/download-artifact@v4

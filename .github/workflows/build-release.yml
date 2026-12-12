@@ -60,6 +60,15 @@ jobs:
           python -m build "$GITHUB_WORKSPACE" --outdir "$GITHUB_WORKSPACE/dist"
           cd "$GITHUB_WORKSPACE"
           twine check "dist/sqlshell-$VERSION-py3-none-any.whl" "dist/sqlshell-$VERSION.tar.gz"
+      - name: Check the installed wheel outside the source checkout
+        working-directory: ${{ runner.temp }}
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -m venv wheel-check
+          wheel-check/bin/pip install "$GITHUB_WORKSPACE/dist/sqlshell-$VERSION-py3-none-any.whl"
+          wheel-check/bin/sqls --mcp-smoke-test "$VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: python-dist
@@ -463,15 +472,29 @@ jobs:
           if-no-files-found: error
           path: dist/SQLShell-macos-arm64.dmg
 
-  test-installers:
-    needs: [plan, build-linux, build-windows, build-macos]
+  test-linux:
+    needs: [plan, build-linux]
     uses: ./.github/workflows/smoke-tests.yml
     with:
       version: ${{ needs.plan.outputs.version }}
-      test_installers: true
+      target: linux
+
+  test-windows:
+    needs: [plan, build-windows]
+    uses: ./.github/workflows/smoke-tests.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      target: windows
+
+  test-macos:
+    needs: [plan, build-macos]
+    uses: ./.github/workflows/smoke-tests.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      target: macos
 
   upload-release:
-    needs: [plan, package, test-installers]
+    needs: [plan, package, test-linux, test-windows, test-macos]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -523,4 +546,4 @@ jobs:
     uses: ./.github/workflows/smoke-tests.yml
     with:
       version: ${{ needs.plan.outputs.version }}
-      test_installers: false
+      target: pypi

@@ -334,7 +334,8 @@ a = Analysis(
 a.binaries = [
     (name, path, typecode) 
     for name, path, typecode in a.binaries
-    if not any(x in name.lower() for x in [
+    # libicudata contains 'cuda' but is required by Qt.
+    if 'icudata' in os.path.basename(name).lower() or not any(x in name.lower() for x in [
         'cuda', 'cudnn', 'cublas', 'cufft', 'curand', 'cusparse',
         'cusolver', 'nccl', 'nvrtc', 'nvidia', 'nvml'
     ])
@@ -395,7 +396,7 @@ if sys.platform.startswith('linux'):
     import subprocess
     from pathlib import Path
 
-    dist_dir = Path(SPEC_ROOT) / 'dist' / 'SQLShell'
+    dist_dir = Path(DISTPATH) / 'SQLShell'
     exe_path = dist_dir / 'SQLShell'
 
     if exe_path.exists():
