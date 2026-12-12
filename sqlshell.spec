@@ -7,7 +7,7 @@ Build command: pyinstaller sqlshell.spec
 import sys
 import os
 import re
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules, collect_dynamic_libs
+from PyInstaller.utils.hooks import copy_metadata, collect_data_files, collect_submodules, collect_dynamic_libs
 
 block_cipher = None
 
@@ -172,6 +172,9 @@ hiddenimports += collect_submodules('scipy')
 hiddenimports += collect_submodules('sklearn')
 hiddenimports += collect_submodules('pyarrow')  # Required by deltalake and pandas
 hiddenimports += collect_submodules('PyQt6')
+if sys.version_info >= (3, 10):
+    datas += copy_metadata('mcp')
+    hiddenimports += collect_submodules('uvicorn')
 
 # Binaries to include (platform-specific DLLs/SOs will be auto-detected)
 binaries = []

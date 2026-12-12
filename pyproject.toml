@@ -37,7 +37,9 @@ dependencies = [
     "scipy>=1.15.0",
     "seaborn>=0.13.0",
     "nltk>=3.8.1",
-    "psutil>=5.9.0"
+    "psutil>=5.9.0",
+    "mcp>=1.26,<2; python_version >= '3.10'",
+    "uvicorn>=0.31,<1; python_version >= '3.10'",
 ]
 
 [project.urls]

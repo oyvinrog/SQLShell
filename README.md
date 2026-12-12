@@ -45,6 +45,13 @@ when a table is queried or previewed, so unused files consume no table-data memo
 only that selection. Removed tables stay excluded until restored through
 **Restore Excluded Files…**. Removing a source never deletes its files.
 
+### Connect an AI client over MCP
+
+Click **MCP Off** in the lower-right corner, select **Start MCP**, then use
+**MCP On** to copy private settings for Codex, OpenCode or Claude Code.
+Clients can draft SQL, inspect results and run SQLShell profilers. You approve
+each SQL execution in the desktop app. See the [MCP guide](docs/mcp.md).
+
 ### 🔥 Key Features
 
 <table>
