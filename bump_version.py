@@ -226,8 +226,8 @@ New version: {new_version}
 Next steps:
   1. Review the changes: git diff
   2. Commit: git commit -am "Bump version to {new_version}"
-  3. Tag: git tag v{new_version}
-  4. Build: python build.py --installer
+  3. Open a pull request and verify Tests and Build Release.
+  4. Merge to main to publish v{new_version} automatically.
 """)
 
 

@@ -245,39 +245,30 @@ python build.py --clean
 
 ## Release Workflow
 
-### Manual Release
+### Publish a release
 
-1. **Bump the version**
-   ```bash
-   python bump_version.py 0.4.0
-   ```
+1. Create a branch from the latest main. Run `python bump_version.py --minor`
+   for a feature release or `python bump_version.py --patch` for fixes.
+2. Commit the package, Linux and Windows version changes together. Open a
+   pull request and check both **Tests** and **Build Release**.
+3. Merge when the checks pass. Increasing the version on main triggers
+   publication automatically. Leave tag creation to the workflow.
 
-2. **Run tests**
-   ```bash
-   python run_tests.py
-   ```
+**Build Release** checks the versions, builds the Python distributions and
+desktop packages, then tests the Linux tarball and Debian package, Windows
+installer and macOS app from the DMG. Each desktop test checks the version,
+discovers MCP tools and reads the open tabs over loopback. After successful
+checks the workflow creates the release at the triggering commit, uploads
+all four assets, publishes to PyPI and tests that exact package version.
 
-3. **Commit and tag**
-   ```bash
-   git commit -am "Bump version to 0.4.0"
-   git tag v0.4.0
-   git push && git push --tags
-   ```
+Manual builds, pull requests and `test-build/**` pushes only build and test.
+For manual verification of an existing PyPI version, run **Smoke Tests**.
+A manually published stable GitHub release can also publish packages when
+its tag matches the committed version. Drafts and prereleases do not publish.
 
-4. **Create GitHub Release**
-   - Go to GitHub → Releases → Create new release
-   - Select tag `v0.4.0`
-   - GitHub Actions will automatically build and upload artifacts
-
-### GitHub Actions
-
-The CI/CD pipeline (`.github/workflows/build-release.yml`) automatically:
-
-1. Publishes to PyPI
-2. Builds Linux executable + .deb package
-3. Builds Windows executable + installer
-4. Builds macOS executable + .dmg
-5. Uploads all artifacts to the GitHub Release
+If a job fails, fix the cause and rerun the failed jobs for transient errors.
+For changes to a version already published, always use a new version number.
+Never move a published tag. PyPI does not allow replacing uploaded files.
 
 ---
 
