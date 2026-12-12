@@ -142,7 +142,6 @@ jobs:
     name: Test Linux .deb Package
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_run' || github.event.inputs.test_installers != 'false'
-    needs: []
 
     steps:
       - name: Download artifacts from build workflow
@@ -480,8 +479,8 @@ jobs:
           echo ""
 
           # Fail if any critical test failed (excluding skipped)
-          if [ "${{ needs.test-pypi-install.result }}" == "failure" ]; then
-            echo "[FAILED] PyPI installation tests failed!"
+          if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
+            echo "[FAILED] One or more smoke tests failed or were cancelled."
             exit 1
           fi
 
