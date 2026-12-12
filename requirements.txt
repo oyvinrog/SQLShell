@@ -22,3 +22,7 @@ pytest-timeout>=2.0.0  # Test timeout support
 psutil>=5.9.0  # For memory profiling in tests
 openai>=1.0.0  # For AI-powered SQL autocomplete (optional)
 
+
+# Desktop MCP server
+mcp>=1.26,<2; python_version >= "3.10"
+uvicorn>=0.31,<1; python_version >= "3.10"

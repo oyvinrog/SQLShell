@@ -329,6 +329,9 @@ class SQLShell(FolderSourceWindowMixin, QMainWindow):
         main_layout.addWidget(right_panel, 5)
 
         # Status bar
+        from sqlshell.mcp_control import MCPControl
+        self.mcp_control = MCPControl(self)
+        self.statusBar().addPermanentWidget(self.mcp_control)
         self.statusBar().showMessage('Ready | Ctrl+Enter: Execute Query | Ctrl+K: Toggle Comment | Ctrl+T: New Tab')
         
     def create_tables_header(self):
@@ -1730,6 +1733,7 @@ LIMIT 10
                     event.ignore()
                     return
             
+            self.mcp_control.shutdown()
             # Save window state and settings
             self.save_recent_projects()
             
